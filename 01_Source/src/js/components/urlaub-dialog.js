@@ -92,6 +92,9 @@ class UrlaubDialog extends DialogBase {
                   </div>
                 </div>
 
+                <!-- Urlaubssperre-Hinweise Container -->
+                <div id="sperreHinweise"></div>
+
                 <!-- Feiertags-Hinweise Container -->
                 <div id="feiertagsHinweise"></div>
 
@@ -141,6 +144,17 @@ class UrlaubDialog extends DialogBase {
       if (tage > restUrlaub) {
         showNotification('Fehler', `Nicht genügend Resturlaub! Verfügbar: ${formatZahl(restUrlaub)} Tage, Angefragt: ${tage} Tage`, 'danger');
         return false;
+      }
+
+      // Urlaubssperre prüfen – Speichern nur nach Bestätigung
+      const sperren = await this.dataManager.getUrlaubssperrenImZeitraum(mitarbeiterId, vonDatum, bisDatum);
+      if (sperren.length > 0) {
+        const liste = sperren.map(s =>
+          `• ${formatDatumAnzeige(s.von_datum)} – ${formatDatumAnzeige(s.bis_datum)}${s.grund ? ` (${s.grund})` : ''}`
+        ).join('\n');
+        if (!confirm(`Achtung: Der Zeitraum liegt in einer Urlaubssperre:\n\n${liste}\n\nUrlaub trotzdem eintragen?`)) {
+          return false;
+        }
       }
 
       // NEU: Verwende das vom Benutzer gewählte Bis-Datum, nicht das berechnete
@@ -352,6 +366,7 @@ class UrlaubDialog extends DialogBase {
     const feiertagsHinweiseDiv = document.getElementById('feiertagsHinweise');
     const kollegenHinweiseDiv = document.getElementById('kollegenHinweise');
     const veranstaltungsHinweiseDiv = document.getElementById('veranstaltungsHinweise');
+    const sperreHinweiseDiv = document.getElementById('sperreHinweise');
     const urlaubWarnung = document.getElementById('urlaubWarnung');
     const arbeitszeitInfo = document.getElementById('arbeitszeitInfo');
     const arbeitszeitInfoText = document.getElementById('arbeitszeitInfoText');
@@ -361,6 +376,12 @@ class UrlaubDialog extends DialogBase {
       console.warn('Urlaub-Dialog Elemente nicht gefunden');
       return;
     }
+
+    const aktualisiereSperreHinweis = async (von, bis) => {
+      if (!sperreHinweiseDiv) return;
+      const sperren = await this.dataManager.getUrlaubssperrenImZeitraum(mitarbeiterId, von, bis);
+      sperreHinweiseDiv.innerHTML = this.erstelleSperreHinweisHTML(sperren);
+    };
 
     const pruefeUrlaubGrenze = (tage) => {
       if (tage > restUrlaub) {
@@ -399,6 +420,7 @@ class UrlaubDialog extends DialogBase {
         dauerAnzeige.textContent = '1';
         if (feiertagsHinweiseDiv) feiertagsHinweiseDiv.innerHTML = '';
         pruefeUrlaubGrenze(1);
+        await aktualisiereSperreHinweis(von, von);
         return;
       }
       
@@ -422,6 +444,8 @@ class UrlaubDialog extends DialogBase {
         }
         
         pruefeUrlaubGrenze(urlaubstage);
+
+        await aktualisiereSperreHinweis(von, bis);
 
         if (feiertagsHinweiseDiv) {
           const feiertage = await getFeiertageImZeitraum(von, bis);
@@ -514,6 +538,7 @@ class UrlaubDialog extends DialogBase {
             
             if (feiertagsHinweiseDiv) feiertagsHinweiseDiv.innerHTML = '';
             if (arbeitszeitInfo) arbeitszeitInfo.classList.add('d-none');
+            await aktualisiereSperreHinweis(von, von);
             
             if (kollegenHinweiseDiv) {
               const abwesenheiten = await this.pruefeKollegenAbwesenheiten(

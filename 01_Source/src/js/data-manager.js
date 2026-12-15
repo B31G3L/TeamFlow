@@ -159,6 +159,86 @@ async getAlleMitarbeiter() {
     return Math.round((mitarbeiter.urlaubstage_jahr / 12) * verbleibendeMonate * 2) / 2;
   }
 
+  // ── Manuelle Korrektur des Urlaubsanspruchs ──────────────────────────────
+
+  async getManuellerUrlaubsanspruch(mitarbeiterId, jahr) {
+    const result = await this.db.get(
+      'SELECT anspruch_tage, notiz FROM urlaubsanspruch_manuell WHERE mitarbeiter_id = ? AND jahr = ?',
+      [mitarbeiterId, jahr]
+    );
+    return result.success && result.data ? result.data : null;
+  }
+
+  async setManuellerUrlaubsanspruch(mitarbeiterId, jahr, tage, notiz = null) {
+    const result = await this.db.run(
+      `INSERT INTO urlaubsanspruch_manuell (mitarbeiter_id, jahr, anspruch_tage, notiz)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(mitarbeiter_id, jahr) DO UPDATE SET
+         anspruch_tage = excluded.anspruch_tage,
+         notiz = excluded.notiz,
+         aktualisiert_am = CURRENT_TIMESTAMP`,
+      [mitarbeiterId, jahr, tage, notiz]
+    );
+    if (!result.success) throw new Error(result.error);
+    return true;
+  }
+
+  async loescheManuellerUrlaubsanspruch(mitarbeiterId, jahr) {
+    const result = await this.db.run(
+      'DELETE FROM urlaubsanspruch_manuell WHERE mitarbeiter_id = ? AND jahr = ?',
+      [mitarbeiterId, jahr]
+    );
+    if (!result.success) throw new Error(result.error);
+    return true;
+  }
+
+  /**
+   * Urlaubsanspruch für ein Jahr: manueller Wert falls vorhanden,
+   * sonst anteilige Berechnung aus den Stammdaten.
+   */
+  async getUrlaubsanspruch(mitarbeiter, jahr) {
+    const manuell = await this.getManuellerUrlaubsanspruch(mitarbeiter.id, jahr);
+    if (manuell) return manuell.anspruch_tage;
+    return this.berechneAnteiligenUrlaub(mitarbeiter, jahr);
+  }
+
+  // ── Urlaubssperren ────────────────────────────────────────────────────────
+
+  async getUrlaubssperren(mitarbeiterId) {
+    const result = await this.db.query(
+      'SELECT * FROM urlaubssperre WHERE mitarbeiter_id = ? ORDER BY von_datum DESC',
+      [mitarbeiterId]
+    );
+    return result.success ? result.data : [];
+  }
+
+  async getUrlaubssperrenImZeitraum(mitarbeiterId, vonDatum, bisDatum) {
+    const result = await this.db.query(
+      `SELECT * FROM urlaubssperre
+       WHERE mitarbeiter_id = ? AND von_datum <= ? AND bis_datum >= ?
+       ORDER BY von_datum`,
+      [mitarbeiterId, bisDatum, vonDatum]
+    );
+    return result.success ? result.data : [];
+  }
+
+  async urlaubssperreHinzufuegen(mitarbeiterId, vonDatum, bisDatum, grund = null) {
+    if (!vonDatum || !bisDatum) throw new Error('Von- und Bis-Datum sind erforderlich');
+    if (bisDatum < vonDatum) throw new Error('Bis-Datum liegt vor dem Von-Datum');
+    const result = await this.db.run(
+      'INSERT INTO urlaubssperre (mitarbeiter_id, von_datum, bis_datum, grund) VALUES (?, ?, ?, ?)',
+      [mitarbeiterId, vonDatum, bisDatum, grund || null]
+    );
+    if (!result.success) throw new Error(result.error);
+    return true;
+  }
+
+  async urlaubssperreLoeschen(sperreId) {
+    const result = await this.db.run('DELETE FROM urlaubssperre WHERE id = ?', [sperreId]);
+    if (!result.success) throw new Error(result.error);
+    return true;
+  }
+
   /**
    * FIX: Rekursion entfernt.
    *
@@ -203,7 +283,7 @@ async getAlleMitarbeiter() {
         continue;
       }
 
-      const anspruch   = this.berechneAnteiligenUrlaub(mitarbeiter, jahr);
+      const anspruch   = await this.getUrlaubsanspruch(mitarbeiter, jahr);
       const verfuegbar = anspruch + uebertrag;
       const genommen   = await this.getUrlaubSummeNachJahr(mitarbeiterId, jahr);
       const rest       = verfuegbar - genommen;
@@ -287,7 +367,9 @@ async getAlleMitarbeiter() {
       uebertrag = Math.max(0, uebertrag - verfallenderUebertrag);
     }
 
-    const urlaubsanspruch = this.berechneAnteiligenUrlaub(mitarbeiter, this.aktuellesJahr);
+    const urlaubsanspruchBerechnet = this.berechneAnteiligenUrlaub(mitarbeiter, this.aktuellesJahr);
+    const anspruchManuell = await this.getManuellerUrlaubsanspruch(mitarbeiterId, this.aktuellesJahr);
+    const urlaubsanspruch = anspruchManuell ? anspruchManuell.anspruch_tage : urlaubsanspruchBerechnet;
 
     // Restliche Queries parallel ausführen
     const [
@@ -321,6 +403,8 @@ async getAlleMitarbeiter() {
     return {
       mitarbeiter,
       urlaubsanspruch,
+      urlaubsanspruch_berechnet: urlaubsanspruchBerechnet,
+      urlaubsanspruch_manuell:   anspruchManuell,
       uebertrag_vorjahr:  uebertrag,
       uebertrag_original: uebertragVorVerfall,
       verfallen:          verfallenderUebertrag,

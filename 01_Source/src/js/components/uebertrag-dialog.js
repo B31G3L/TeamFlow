@@ -60,8 +60,8 @@ class UebertragDialog extends DialogBase {
                 <div class="mb-3">
                   <label class="form-label">Neuer Übertrag (Tage) *</label>
                   <input type="number" class="form-control" id="uebertragTage" 
-                         value="${formatZahl(aktuellerWert)}" 
-                         step="0.5" min="0" max="100" required>
+                         value="${aktuellerWert}" 
+                         step="0.01" min="0" max="100" required>
                   <small class="form-text text-muted">
                     Dieser Wert wird für ${jahr} verwendet und überschreibt die automatische Berechnung.
                   </small>

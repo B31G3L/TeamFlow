@@ -300,6 +300,15 @@ class DialogBase {
     } catch { return []; }
   }
 
+  erstelleSperreHinweisHTML(sperren) {
+    if (!sperren || sperren.length === 0) return '';
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const items = sperren.map(s =>
+      `<li><strong>${formatDatumAnzeige(s.von_datum)} – ${formatDatumAnzeige(s.bis_datum)}</strong>${s.grund ? `: ${esc(s.grund)}` : ''}</li>`
+    ).join('');
+    return `<div class="alert alert-danger"><i class="bi bi-slash-circle"></i> <strong>Urlaubssperre:</strong> Der gewählte Zeitraum liegt in einer Urlaubssperre für diesen Mitarbeiter.<ul class="mb-0 mt-2">${items}</ul></div>`;
+  }
+
   erstelleKollegenHinweisHTML(abwesenheiten) {
     if (!abwesenheiten || abwesenheiten.length === 0) {
       return `<div class="alert alert-success"><i class="bi bi-check-circle"></i> <strong>Keine Überschneidungen:</strong> Alle Kollegen sind verfügbar.</div>`;

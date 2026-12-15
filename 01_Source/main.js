@@ -280,6 +280,29 @@ function createTables() {
       FOREIGN KEY (mitarbeiter_id) REFERENCES mitarbeiter(id) ON DELETE CASCADE
     )`);
 
+    // Manuelle Korrektur des Urlaubsanspruchs pro Jahr (überschreibt die anteilige Berechnung)
+    db.exec(`CREATE TABLE IF NOT EXISTS urlaubsanspruch_manuell (
+      mitarbeiter_id TEXT NOT NULL,
+      jahr INTEGER NOT NULL,
+      anspruch_tage REAL NOT NULL,
+      notiz TEXT,
+      erstellt_am DATETIME DEFAULT CURRENT_TIMESTAMP,
+      aktualisiert_am DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (mitarbeiter_id, jahr),
+      FOREIGN KEY (mitarbeiter_id) REFERENCES mitarbeiter(id) ON DELETE CASCADE
+    )`);
+
+    // Urlaubssperren pro Mitarbeiter
+    db.exec(`CREATE TABLE IF NOT EXISTS urlaubssperre (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mitarbeiter_id TEXT NOT NULL,
+      von_datum DATE NOT NULL,
+      bis_datum DATE NOT NULL,
+      grund TEXT,
+      erstellt_am DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (mitarbeiter_id) REFERENCES mitarbeiter(id) ON DELETE CASCADE
+    )`);
+
     // Migrationen
     const runMigration = (sql, label) => {
       try { db.exec(sql); logger.success(`✅ Migration: ${label}`); }
@@ -308,6 +331,7 @@ function createIndexes() {
     ['idx_feiertage_datum',            'feiertage(datum)'],
     ['idx_veranstaltungen_zeitraum',   'veranstaltungen(von_datum, bis_datum)'],
     ['idx_mitarbeiter_abteilung_status', 'mitarbeiter(abteilung_id, status, austrittsdatum)'],
+    ['idx_urlaubssperre_mitarbeiter',  'urlaubssperre(mitarbeiter_id, von_datum, bis_datum)'],
   ];
   indexes.forEach(([name, def]) => {
     try { db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${def}`); }

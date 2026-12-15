@@ -22,6 +22,8 @@ class DialogManager {
     this.detailDialog = new DetailDialog(dataManager);
     this.uebertragDialog = new UebertragDialog(dataManager);
     this.arbeitszeitmodellDialog = new ArbeitszeitmodellDialog(dataManager); // NEU
+    this.urlaubsanspruchDialog = new UrlaubsanspruchDialog(dataManager);
+    this.urlaubssperreDialog = new UrlaubssperreDialog(dataManager);
   }
 
   // === Stammdaten-Dialoge ===
@@ -108,6 +110,18 @@ class DialogManager {
   
   async zeigeUebertragAnpassen(mitarbeiterId, callback) {
     return this.uebertragDialog.zeigeUebertragAnpassen(mitarbeiterId, callback);
+  }
+
+  // === Urlaubsanspruch-Korrektur ===
+
+  async zeigeUrlaubsanspruchAnpassen(mitarbeiterId, callback) {
+    return this.urlaubsanspruchDialog.zeigeUrlaubsanspruchAnpassen(mitarbeiterId, callback);
+  }
+
+  // === Urlaubssperren ===
+
+  async zeigeUrlaubssperrenVerwalten(mitarbeiterId, callback) {
+    return this.urlaubssperreDialog.zeigeUrlaubssperrenVerwalten(mitarbeiterId, callback);
   }
 
   // === Arbeitszeitmodell-Dialog (NEU) ===

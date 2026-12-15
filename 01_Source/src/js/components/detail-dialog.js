@@ -635,7 +635,13 @@ class DetailDialog extends DialogBase {
                             <table class="table table-sm table-borderless mb-0">
                               <tr>
                                 <td class="text-muted" style="width: 50%;">Anspruch:</td>
-                                <td class="fw-bold">${formatZahl(stat.urlaubsanspruch)} Tage</td>
+                                <td class="fw-bold">
+                                  <span class="clickable" id="clickAnspruch" style="cursor: pointer;" title="Klicken zum Korrigieren${stat.urlaubsanspruch_manuell ? ` (berechnet: ${formatZahl(stat.urlaubsanspruch_berechnet)} Tage)` : ''}">
+                                    ${formatZahl(stat.urlaubsanspruch)} Tage
+                                    ${stat.urlaubsanspruch_manuell ? '<span class="badge bg-warning text-dark ms-1">korrigiert</span>' : ''}
+                                    <i class="bi bi-pencil-square text-info ms-1"></i>
+                                  </span>
+                                </td>
                               </tr>
                               <tr>
                                 <td class="text-muted">Übertrag ${jahr-1}:</td>
@@ -675,6 +681,18 @@ class DetailDialog extends DialogBase {
                                 </td>
                               </tr>
                             </table>
+                          </div>
+                        </div>
+
+                        <div class="card bg-dark mb-3">
+                          <div class="card-header clickable" id="clickSperren" style="cursor: pointer;" title="Klicken um Urlaubssperren zu verwalten">
+                            <div class="d-flex justify-content-between align-items-center">
+                              <h6 class="mb-0"><i class="bi bi-slash-circle text-danger"></i> Urlaubssperren</h6>
+                              <i class="bi bi-pencil-square text-danger"></i>
+                            </div>
+                          </div>
+                          <div class="card-body py-2" id="sperrenUebersicht">
+                            <span class="spinner-border spinner-border-sm" role="status"></span>
                           </div>
                         </div>
 
@@ -843,6 +861,7 @@ class DetailDialog extends DialogBase {
     Promise.all([
       this._ladeUndZeigeArbeitszeitmodell(mitarbeiterId),
       this._ladeVerfallsinfo(modalElement, mitarbeiterId, jahr),
+      this._ladeSperrenUebersicht(modalElement, mitarbeiterId),
     ]);
 
     modal.show();
@@ -870,6 +889,29 @@ class DetailDialog extends DialogBase {
         modal.hide();
         setTimeout(() => this.zeigeDetails(mitarbeiterId, anzeigeJahr + 1), 300);
       });
+    }
+  }
+
+  async _ladeSperrenUebersicht(modalElement, mitarbeiterId) {
+    const ziel = modalElement.querySelector('#sperrenUebersicht');
+    if (!ziel) return;
+    try {
+      const heute = formatDatumLokal(new Date());
+      const sperren = (await this.dataManager.getUrlaubssperren(mitarbeiterId))
+        .filter(s => s.bis_datum >= heute)
+        .sort((a, b) => a.von_datum.localeCompare(b.von_datum));
+      if (sperren.length === 0) {
+        ziel.innerHTML = '<small class="text-muted">Keine aktuellen Sperren</small>';
+        return;
+      }
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      ziel.innerHTML = sperren.map(s => `
+        <div class="small py-1">
+          <span class="${s.von_datum <= heute ? 'text-danger fw-bold' : ''}">${formatDatumAnzeige(s.von_datum)} – ${formatDatumAnzeige(s.bis_datum)}</span>
+          ${s.grund ? `<br><span class="text-muted">${esc(s.grund)}</span>` : ''}
+        </div>`).join('');
+    } catch {
+      ziel.innerHTML = '<small class="text-muted">-</small>';
     }
   }
 
@@ -909,6 +951,18 @@ class DetailDialog extends DialogBase {
       modal.hide();
       if (typeof dialogManager !== 'undefined')
         await dialogManager.zeigeUebertragAnpassen(mitarbeiterId, async () => setTimeout(() => this.zeigeDetails(mitarbeiterId, jahr), 300));
+    });
+
+    bind('#clickAnspruch', async () => {
+      modal.hide();
+      if (typeof dialogManager !== 'undefined')
+        await dialogManager.zeigeUrlaubsanspruchAnpassen(mitarbeiterId, async () => setTimeout(() => this.zeigeDetails(mitarbeiterId, jahr), 300));
+    });
+
+    bind('#clickSperren', async () => {
+      modal.hide();
+      if (typeof dialogManager !== 'undefined')
+        await dialogManager.zeigeUrlaubssperrenVerwalten(mitarbeiterId, () => setTimeout(() => this.zeigeDetails(mitarbeiterId, jahr), 300));
     });
 
     bind('#clickKrankheit', async () => {
